@@ -1,0 +1,87 @@
+{
+  "id": "rostov-zernograd-2024",
+  "title": "Зерноградский район, Ростовская область",
+  "bounds": [
+    40.37,
+    46.83,
+    40.44,
+    46.875
+  ],
+  "imageCrs": "EPSG:3857",
+  "geometryCrs": "EPSG:4326",
+  "fieldsPath": "fields.geojson",
+  "classificationMode": "mock",
+  "geometrySource": "Контуры обведены вручную по видимым границам на снимках Sentinel‑2",
+  "attribution": "Contains modified Copernicus Sentinel data 2024",
+  "licenseUrl": "https://ewds.climate.copernicus.eu/licences/ec-sentinel",
+  "observations": [
+    {
+      "id": "2024-05-24",
+      "date": "2024-05-24",
+      "imagePath": "2024-05-24.png",
+      "width": 760,
+      "height": 714,
+      "sceneId": "S2A_37TFM_20240524_0_L2A",
+      "stacUrl": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_37TFM_20240524_0_L2A",
+      "sourceAssetUrl": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/37/T/FM/2024/5/S2A_37TFM_20240524_0_L2A/TCI.tif",
+      "cropUrl": "https://titiler.xyz/cog/bbox/40.37,46.83,40.44,46.875/760x714.png?dst_crs=EPSG%3A3857&url=https%3A%2F%2Fsentinel-cogs.s3.us-west-2.amazonaws.com%2Fsentinel-s2-l2a-cogs%2F37%2FT%2FFM%2F2024%2F5%2FS2A_37TFM_20240524_0_L2A%2FTCI.tif",
+      "cloudCoverPercent": 0.000599,
+      "results": {
+        "F-01": {
+          "cropCode": "wheat",
+          "status": "labeled"
+        },
+        "F-02": {
+          "cropCode": "wheat",
+          "status": "labeled"
+        },
+        "F-03": {
+          "cropCode": "sunflower",
+          "status": "labeled"
+        },
+        "F-04": {
+          "cropCode": "corn",
+          "status": "labeled"
+        },
+        "F-05": {
+          "cropCode": null,
+          "status": "needs_review"
+        }
+      }
+    },
+    {
+      "id": "2024-08-17",
+      "date": "2024-08-17",
+      "imagePath": "2024-08-17.png",
+      "width": 760,
+      "height": 714,
+      "sceneId": "S2B_37TFM_20240817_0_L2A",
+      "stacUrl": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2B_37TFM_20240817_0_L2A",
+      "sourceAssetUrl": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/37/T/FM/2024/8/S2B_37TFM_20240817_0_L2A/TCI.tif",
+      "cropUrl": "https://titiler.xyz/cog/bbox/40.37,46.83,40.44,46.875/760x714.png?dst_crs=EPSG%3A3857&url=https%3A%2F%2Fsentinel-cogs.s3.us-west-2.amazonaws.com%2Fsentinel-s2-l2a-cogs%2F37%2FT%2FFM%2F2024%2F8%2FS2B_37TFM_20240817_0_L2A%2FTCI.tif",
+      "cloudCoverPercent": 0.00001,
+      "results": {
+        "F-01": {
+          "cropCode": "wheat",
+          "status": "labeled"
+        },
+        "F-02": {
+          "cropCode": "corn",
+          "status": "labeled"
+        },
+        "F-03": {
+          "cropCode": "sunflower",
+          "status": "labeled"
+        },
+        "F-04": {
+          "cropCode": "corn",
+          "status": "labeled"
+        },
+        "F-05": {
+          "cropCode": "sunflower",
+          "status": "labeled"
+        }
+      }
+    }
+  ]
+}
