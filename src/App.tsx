@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Ref } from 'react'
+import { Image as ImageIcon, Layers, Map as MapIcon, ScanLine, Upload } from 'lucide-react'
 
 import { FieldCard } from './FieldCard'
 import { ImageView } from './ImageView'
@@ -9,6 +10,7 @@ import type { MapViewHandle } from './MapView'
 import { formatObservationDate, loadDemoDataset } from './data'
 import type { Dataset } from './data'
 import { fieldCategory } from './fieldStyles'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 
 type LoadState =
   | { status: 'loading' }
@@ -61,9 +63,13 @@ export function App() {
 
   return (
     <>
+      <a className="skip-link" href="#workspace">К рабочей области</a>
       <header className="topbar">
         <div className="topbar-content">
-          <span className="wordmark">GeoScanner</span>
+          <span className="wordmark" translate="no">
+            <span className="brand-mark"><ScanLine aria-hidden="true" /></span>
+            GeoScanner
+          </span>
           <span className="mode-label">Демо-классификация</span>
           <div className="topbar-actions">
             {localDataset && (
@@ -72,12 +78,13 @@ export function App() {
               </button>
             )}
             <button ref={importButton} type="button" className="action-button primary-action" onClick={() => setImportOpen(true)}>
+              <Upload data-icon="inline-start" aria-hidden="true" />
               Загрузить данные
             </button>
           </div>
         </div>
       </header>
-      <main className="workspace">
+      <main id="workspace" className="workspace" tabIndex={-1}>
         {!dataset && state.status === 'loading' && <p role="status">Открываем демо-набор…</p>}
         {!dataset && state.status === 'error' && (
           <p className="error" role="alert">
@@ -108,11 +115,17 @@ function DatasetOverview({
   const [activeIndex, setActiveIndex] = useState(0)
   const [showContours, setShowContours] = useState(true)
   const mapView = useRef<MapViewHandle>(null)
+  const imageTab = useRef<HTMLButtonElement>(null)
   const fieldList = useRef<HTMLUListElement>(null)
   const observation = dataset.observations[activeIndex]
   const fieldCount = dataset.fields.features.length
   const fieldCountLabel = fieldCountNames[fieldCountRules.select(fieldCount) as keyof typeof fieldCountNames]
   const selectedField = dataset.fields.features.find((field) => field.id === selectedFieldId)
+
+  const openImageFromMarker = useCallback(() => {
+    setView('image')
+    imageTab.current?.focus({ preventScroll: true })
+  }, [])
 
   function selectFromList(id: string) {
     setSelectedFieldId(id)
@@ -135,44 +148,60 @@ function DatasetOverview({
 
   return (
     <>
-      <h1 className="dataset-title" ref={headingRef} tabIndex={-1}>{dataset.title}</h1>
-      <p className="source">
-        {dataset.source === 'demo' ? 'Sentinel‑2' : 'Локальный снимок'} · {fieldCount} {fieldCountLabel}
-      </p>
+      <div className="workspace-heading">
+        <h1 className="dataset-title" ref={headingRef} tabIndex={-1}>{dataset.title}</h1>
+        <p className="source">
+          {dataset.source === 'demo' ? <span translate="no">Sentinel‑2</span> : 'Локальный снимок'}
+          <span aria-hidden="true"> · </span>
+          {fieldCount} {fieldCountLabel}
+        </p>
+      </div>
 
       <div className="workspace-grid">
-        <figure className="panel scene">
-          <figcaption className="panel-header scene-toolbar">
-            <div className="view-switch" role="group" aria-label="Режим просмотра">
-              <button type="button" aria-pressed={view === 'map'} onClick={() => setView('map')}>
+        <Tabs
+          className="scene"
+          value={view}
+          onValueChange={(next) => {
+            if (next === 'map' || next === 'image') setView(next)
+          }}
+        >
+          <div className="scene-toolbar">
+            <TabsList className="view-switch" aria-label="Режим просмотра">
+              <TabsTrigger value="map">
+                <MapIcon data-icon="inline-start" aria-hidden="true" />
                 Карта
-              </button>
-              <button type="button" aria-pressed={view === 'image'} onClick={() => setView('image')}>
+              </TabsTrigger>
+              <TabsTrigger ref={imageTab} value="image">
+                <ImageIcon data-icon="inline-start" aria-hidden="true" />
                 Снимок
-              </button>
-            </div>
+              </TabsTrigger>
+            </TabsList>
             <label className="contour-toggle">
               <input
                 type="checkbox"
                 checked={showContours}
                 onChange={(event) => setShowContours(event.currentTarget.checked)}
               />
+              <Layers aria-hidden="true" />
               Контуры
             </label>
-          </figcaption>
-          <div hidden={view !== 'map'}>
+          </div>
+          <TabsContent className="scene-view" value="map" forceMount tabIndex={-1}>
             <MapView
               ref={mapView}
               bounds={dataset.bounds}
               fields={dataset.fields}
               imageUrl={observation.imageUrl}
+              source={dataset.source}
+              observationCount={dataset.observations.length}
+              onOpenImage={openImageFromMarker}
               results={observation.results}
               showContours={showContours}
               selectedFieldId={selectedFieldId}
               onFieldSelect={setSelectedFieldId}
             />
-          </div>
-          {view === 'image' && (
+          </TabsContent>
+          <TabsContent className="scene-view" value="image" tabIndex={-1}>
             <ImageView
               key={observation.id}
               bounds={dataset.bounds}
@@ -182,10 +211,7 @@ function DatasetOverview({
               selectedFieldId={selectedFieldId}
               onFieldSelect={setSelectedFieldId}
             />
-          )}
-          {dataset.source === 'demo' && (
-            <a className="attribution" href={dataset.licenseUrl}>{dataset.attribution}</a>
-          )}
+          </TabsContent>
           <section className="timeline" aria-label="Таймлайн наблюдений">
             <h2>Дата съёмки</h2>
             {dataset.observations.length === 1 ? (
@@ -210,8 +236,11 @@ function DatasetOverview({
                 </span>
               </>
             )}
+            {dataset.source === 'demo' && (
+              <a className="attribution" href={dataset.licenseUrl}>{dataset.attribution}</a>
+            )}
           </section>
-        </figure>
+        </Tabs>
 
         <aside className="sidebar" aria-label="Набор наблюдений">
           <section className="panel">
@@ -228,13 +257,13 @@ function DatasetOverview({
                       onClick={() => selectFromList(field.id)}
                     >
                       <span className="field-details">
-                        {field.properties.name}
+                        <span className="field-name">{field.properties.name}</span>
                         <span className="field-label crop-label">
                           <span className="crop-swatch" style={{ backgroundColor: category.color }} aria-hidden="true" />
                           {category.label}
                         </span>
                       </span>
-                      <span className="field-id">{field.id}</span>
+                      <span className="field-id" translate="no">{field.id}</span>
                     </button>
                   </li>
                 )

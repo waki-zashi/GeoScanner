@@ -18,7 +18,7 @@ export function FieldCard({
   onClose,
 }: FieldCardProps) {
   return (
-    <section className="panel" aria-labelledby="field-card-heading">
+    <section className="panel field-card" aria-labelledby="field-card-heading">
       <div className="panel-header field-card-heading">
         <h2 id="field-card-heading">Выбранное поле</h2>
         {field && (
@@ -37,7 +37,7 @@ export function FieldCard({
         <div className="field-card-body">
           <div className="field-card-name">
             <h3>{field.properties.name}</h3>
-            <span className="field-id">{field.id}</span>
+            <span className="field-id" translate="no">{field.id}</span>
           </div>
           <p className="field-note">Культура назначена в демонстрационных целях.</p>
           <ol className="field-history" aria-label="История наблюдений поля">

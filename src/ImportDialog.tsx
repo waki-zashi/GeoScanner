@@ -78,6 +78,18 @@ export function ImportDialog({ onClose, onImport }: ImportDialogProps) {
   const [working, setWorking] = useState(false)
   const [formError, setFormError] = useState('')
 
+  const hasDraft = Object.values(values).some(Boolean)
+
+  useEffect(() => {
+    if (!hasDraft) return
+    function protectDraft(event: BeforeUnloadEvent) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', protectDraft)
+    return () => window.removeEventListener('beforeunload', protectDraft)
+  }, [hasDraft])
+
   useEffect(() => {
     const element = dialog.current
     if (!element) return
@@ -156,6 +168,7 @@ export function ImportDialog({ onClose, onImport }: ImportDialogProps) {
           name={field}
           type="text"
           inputMode="decimal"
+          spellCheck={false}
           value={values[field]}
           aria-invalid={Boolean(errors[field])}
           aria-describedby={errors[field] ? `import-${field}-error` : undefined}
@@ -180,7 +193,7 @@ export function ImportDialog({ onClose, onImport }: ImportDialogProps) {
         <h2 id="import-heading">Загрузить данные</h2>
         <button className="field-close" type="button" aria-label="Закрыть форму" onClick={close}>×</button>
       </header>
-      <form ref={form} noValidate onSubmit={handleSubmit}>
+      <form ref={form} noValidate autoComplete="off" onSubmit={handleSubmit}>
         <p className="import-note">Файлы открываются в этой вкладке и сбрасываются при перезагрузке.</p>
         <fieldset className="import-fields" disabled={working}>
           <FileField
@@ -227,6 +240,9 @@ export function ImportDialog({ onClose, onImport }: ImportDialogProps) {
             </BoundsGroup>
           </div>
         </fieldset>
+        <span className="visually-hidden" role="status">
+          {Object.values(errors).filter(Boolean).join(' ')}
+        </span>
         {formError && <p className="import-error" role="alert">{formError}</p>}
         <div className="import-actions">
           <button type="button" className="action-button" onClick={close}>Отмена</button>
