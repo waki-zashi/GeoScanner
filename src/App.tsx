@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Ref } from 'react'
-import { Image as ImageIcon, Layers, Map as MapIcon, ScanLine, Upload } from 'lucide-react'
+import { Image as ImageIcon, Layers, ListChecks, Map as MapIcon, ScanLine, Upload } from 'lucide-react'
 
 import { FieldCard } from './FieldCard'
 import { ImageView } from './ImageView'
 import { ImportDialog } from './ImportDialog'
 import { MapView } from './MapView'
 import type { MapViewHandle } from './MapView'
+import { RegistryView } from './RegistryView'
 import { formatObservationDate, loadDemoDataset } from './data'
 import type { Dataset } from './data'
 import { fieldCategory } from './fieldStyles'
+import { declarationCropKey, getRegistryRows, initialDeclarations, registryKey } from './registry'
+import type { Declaration, FieldReview } from './registry'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 
 type LoadState =
@@ -111,16 +114,28 @@ function DatasetOverview({
   headingRef: Ref<HTMLHeadingElement>
 }) {
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null)
-  const [view, setView] = useState<'map' | 'image'>('map')
+  const [view, setView] = useState<'map' | 'image' | 'registry'>('map')
   const [activeIndex, setActiveIndex] = useState(0)
   const [showContours, setShowContours] = useState(true)
+  const [registry, setRegistry] = useState(() => ({
+    declarations: initialDeclarations(dataset),
+    reviews: new Map<string, FieldReview>(),
+  }))
   const mapView = useRef<MapViewHandle>(null)
+  const pendingMapField = useRef<string | null>(null)
+  const mapTab = useRef<HTMLButtonElement>(null)
   const imageTab = useRef<HTMLButtonElement>(null)
+  const registryTab = useRef<HTMLButtonElement>(null)
+  const registryPanel = useRef<HTMLDivElement>(null)
   const fieldList = useRef<HTMLUListElement>(null)
   const observation = dataset.observations[activeIndex]
   const fieldCount = dataset.fields.features.length
   const fieldCountLabel = fieldCountNames[fieldCountRules.select(fieldCount) as keyof typeof fieldCountNames]
-  const selectedField = dataset.fields.features.find((field) => field.id === selectedFieldId)
+  const season = observation.date.slice(0, 4)
+  const { rows, referenceObservation, referenceIndex } = getRegistryRows(
+    dataset, season, registry.declarations, registry.reviews,
+  )
+  const selectedRow = rows.find((row) => row.field.id === selectedFieldId)
 
   const openImageFromMarker = useCallback(() => {
     setView('image')
@@ -133,11 +148,60 @@ function DatasetOverview({
   }
 
   function clearSelection() {
-    fieldList.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({
-      preventScroll: true,
-    })
+    const list = view === 'registry' ? registryPanel.current : fieldList.current
+    const fallback = view === 'registry' ? registryTab.current : null
+    const target = list?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]') ?? fallback
+    target?.focus({ preventScroll: true })
     setSelectedFieldId(null)
   }
+
+  function openObservation(index: number) {
+    setActiveIndex(index)
+    if (view !== 'image') openImageFromMarker()
+  }
+
+  function showFieldOnMap() {
+    if (!selectedFieldId) return
+    if (referenceIndex >= 0) setActiveIndex(referenceIndex)
+    setShowContours(true)
+    if (view === 'map' && showContours) {
+      mapView.current?.focusField(selectedFieldId, true)
+    } else {
+      pendingMapField.current = selectedFieldId
+      setView('map')
+    }
+    mapTab.current?.focus({ preventScroll: true })
+  }
+
+  function replaceDeclarations(declarations: Declaration[]) {
+    setRegistry((previous) => {
+      const priorCrops = new Map(previous.declarations.map(
+        (entry) => [registryKey(entry.fieldId, entry.season), declarationCropKey(entry.crop)],
+      ))
+      const nextCrops = new Map(declarations.map(
+        (entry) => [registryKey(entry.fieldId, entry.season), declarationCropKey(entry.crop)],
+      ))
+      const keptReviews = new Map(Array.from(previous.reviews).filter(
+        ([key]) => priorCrops.get(key) === nextCrops.get(key),
+      ))
+      return { declarations, reviews: keptReviews }
+    })
+  }
+
+  function updateReview(review: FieldReview) {
+    if (!selectedRow) return
+    const key = registryKey(selectedRow.field.id, selectedRow.season)
+    setRegistry((previous) => ({
+      ...previous,
+      reviews: new Map(previous.reviews).set(key, review),
+    }))
+  }
+
+  useEffect(() => {
+    if (view !== 'map' || !showContours || !pendingMapField.current) return
+    mapView.current?.focusField(pendingMapField.current, true)
+    pendingMapField.current = null
+  }, [view, showContours])
 
   useEffect(() => {
     for (const next of dataset.observations.slice(1)) {
@@ -159,15 +223,15 @@ function DatasetOverview({
 
       <div className="workspace-grid">
         <Tabs
-          className="scene"
+          className={view === 'registry' ? 'scene scene--registry' : 'scene'}
           value={view}
           onValueChange={(next) => {
-            if (next === 'map' || next === 'image') setView(next)
+            if (next === 'map' || next === 'image' || next === 'registry') setView(next)
           }}
         >
           <div className="scene-toolbar">
             <TabsList className="view-switch" aria-label="Режим просмотра">
-              <TabsTrigger value="map">
+              <TabsTrigger ref={mapTab} value="map">
                 <MapIcon data-icon="inline-start" aria-hidden="true" />
                 Карта
               </TabsTrigger>
@@ -175,16 +239,22 @@ function DatasetOverview({
                 <ImageIcon data-icon="inline-start" aria-hidden="true" />
                 Снимок
               </TabsTrigger>
+              <TabsTrigger ref={registryTab} value="registry">
+                <ListChecks data-icon="inline-start" aria-hidden="true" />
+                Реестр
+              </TabsTrigger>
             </TabsList>
-            <label className="contour-toggle">
-              <input
-                type="checkbox"
-                checked={showContours}
-                onChange={(event) => setShowContours(event.currentTarget.checked)}
-              />
-              <Layers aria-hidden="true" />
-              Контуры
-            </label>
+            {view !== 'registry' && (
+              <label className="contour-toggle">
+                <input
+                  type="checkbox"
+                  checked={showContours}
+                  onChange={(event) => setShowContours(event.currentTarget.checked)}
+                />
+                <Layers aria-hidden="true" />
+                Контуры
+              </label>
+            )}
           </div>
           <TabsContent className="scene-view" value="map" forceMount tabIndex={-1}>
             <MapView
@@ -212,7 +282,17 @@ function DatasetOverview({
               onFieldSelect={setSelectedFieldId}
             />
           </TabsContent>
-          <section className="timeline" aria-label="Таймлайн наблюдений">
+          <TabsContent ref={registryPanel} className="scene-view" value="registry" forceMount tabIndex={-1}>
+            <RegistryView
+              dataset={dataset}
+              rows={rows}
+              season={season}
+              selectedFieldId={selectedFieldId}
+              onSelect={setSelectedFieldId}
+              onImport={replaceDeclarations}
+            />
+          </TabsContent>
+          <section className="timeline" aria-label="Таймлайн наблюдений" hidden={view === 'registry'}>
             <h2>Дата съёмки</h2>
             {dataset.observations.length === 1 ? (
               <time className="single-date" dateTime={observation.date}>{formatObservationDate(observation.date)}</time>
@@ -242,8 +322,8 @@ function DatasetOverview({
           </section>
         </Tabs>
 
-        <aside className="sidebar" aria-label="Набор наблюдений">
-          <section className="panel">
+        <aside className={view === 'registry' ? 'sidebar registry-sidebar' : 'sidebar'} aria-label="Набор наблюдений">
+          <section className="panel" hidden={view === 'registry'}>
             <h2 className="panel-header">Поля</h2>
             <ul className="rows field-list" ref={fieldList}>
               {dataset.fields.features.map((field) => {
@@ -271,10 +351,13 @@ function DatasetOverview({
             </ul>
           </section>
           <FieldCard
-            field={selectedField}
+            row={selectedRow}
             observations={dataset.observations}
+            referenceObservation={referenceObservation}
             activeIndex={activeIndex}
-            onDateSelect={setActiveIndex}
+            onDateSelect={openObservation}
+            onShowOnMap={showFieldOnMap}
+            onReviewChange={updateReview}
             onClose={clearSelection}
           />
         </aside>

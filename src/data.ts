@@ -41,7 +41,7 @@ type DatasetManifest = DatasetInfo & Attribution & {
 
 export type Dataset = DatasetInfo & {
   fields: Fields
-  observations: (Observation & { imageUrl: string })[]
+  observations: (Observation & { imageUrl: string; stacUrl?: string })[]
 } & ({ source: 'demo' } & Attribution | { source: 'local' })
 
 const observationDateFormat = new Intl.DateTimeFormat('ru-RU', {

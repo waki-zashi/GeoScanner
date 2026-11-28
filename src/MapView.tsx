@@ -10,7 +10,7 @@ import { getFieldStyle } from './fieldStyles'
 import { rostovBounds, rostovNavigationBounds, streetTiles } from './rostovMap'
 
 export type MapViewHandle = {
-  focusField: (id: string) => void
+  focusField: (id: string, frameField?: boolean) => void
 }
 
 type MapViewProps = {
@@ -60,12 +60,18 @@ export function MapView({
   const isRegional = source === 'demo'
 
   useImperativeHandle(ref, () => ({
-    focusField(id) {
+    focusField(id, frameField = false) {
       const map = mapRef.current
       const field = fieldsLayerRef.current?.getLayers().find(
         (layer) => layer instanceof Polygon && layer.feature?.id === id,
       )
       if (!map || !(field instanceof Polygon)) return
+
+      map.invalidateSize({ pan: false })
+      if (frameField) {
+        map.fitBounds(field.getBounds(), { padding: [40, 40], maxZoom: 16, animate: false })
+        return
+      }
 
       if (isRegional && map.getZoom() < map.getBoundsZoom(toMapBounds(bounds), false, point(28, 28))) {
         fitScene(map, bounds)
