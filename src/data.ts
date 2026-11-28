@@ -15,30 +15,42 @@ type FieldResult =
 type Observation = {
   id: string
   date: string
-  imagePath: string
   width: number
   height: number
-  sceneId: string
-  stacUrl: string
   results: Record<string, FieldResult>
 }
 
-type DatasetManifest = {
+type DatasetInfo = {
   id: string
   title: string
   bounds: [west: number, south: number, east: number, north: number]
   imageCrs: 'EPSG:3857'
   geometryCrs: 'EPSG:4326'
-  fieldsPath: string
   classificationMode: 'mock'
-  attribution: string
-  licenseUrl: string
-  observations: Observation[]
 }
 
-export type Dataset = Omit<DatasetManifest, 'observations'> & {
+type Attribution = {
+  attribution: string
+  licenseUrl: string
+}
+
+type DatasetManifest = DatasetInfo & Attribution & {
+  fieldsPath: string
+  observations: (Observation & { imagePath: string; sceneId: string; stacUrl: string })[]
+}
+
+export type Dataset = DatasetInfo & {
   fields: Fields
   observations: (Observation & { imageUrl: string })[]
+} & ({ source: 'demo' } & Attribution | { source: 'local' })
+
+const observationDateFormat = new Intl.DateTimeFormat('ru-RU', {
+  dateStyle: 'long',
+  timeZone: 'UTC',
+})
+
+export function formatObservationDate(date: string) {
+  return observationDateFormat.format(new Date(date))
 }
 
 async function fetchJson<T>(url: URL, signal: AbortSignal): Promise<T> {
@@ -67,6 +79,7 @@ export async function loadDemoDataset(signal: AbortSignal): Promise<Dataset> {
 
   return {
     ...manifest,
+    source: 'demo',
     fields,
     observations: manifest.observations.map((observation) => ({
       ...observation,

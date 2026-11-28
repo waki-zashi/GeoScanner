@@ -1,30 +1,25 @@
-import { useEffect, useRef, useState } from 'react'
-import { control, geoJSON, imageOverlay, latLngBounds, map as createMap } from 'leaflet'
-import type { GeoJSON, Map as LeafletMap, PathOptions } from 'leaflet'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
+import type { Ref } from 'react'
+import { control, geoJSON, imageOverlay, latLngBounds, map as createMap, Polygon } from 'leaflet'
+import type { GeoJSON, Map as LeafletMap } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
 import type { Dataset } from './data'
+import { getFieldStyle } from './fieldStyles'
+
+export type MapViewHandle = {
+  focusField: (id: string) => void
+}
 
 type MapViewProps = {
+  ref?: Ref<MapViewHandle>
   bounds: Dataset['bounds']
   fields: Dataset['fields']
   imageUrl: string
+  results: Dataset['observations'][number]['results']
+  showContours: boolean
   selectedFieldId: string | null
   onFieldSelect: (id: string) => void
-}
-
-const fieldStyle: PathOptions = {
-  color: '#fbbf24',
-  weight: 2,
-  fillColor: '#fbbf24',
-  fillOpacity: 0.15,
-}
-
-const selectedStyle: PathOptions = {
-  ...fieldStyle,
-  color: '#fff',
-  weight: 3,
-  fillOpacity: 0.32,
 }
 
 function toMapBounds([west, south, east, north]: Dataset['bounds']) {
@@ -36,9 +31,12 @@ function fitScene(map: LeafletMap, bounds: Dataset['bounds']) {
 }
 
 export function MapView({
+  ref,
   bounds,
   fields,
   imageUrl,
+  results,
+  showContours,
   selectedFieldId,
   onFieldSelect,
 }: MapViewProps) {
@@ -46,6 +44,25 @@ export function MapView({
   const mapRef = useRef<LeafletMap | null>(null)
   const fieldsLayerRef = useRef<GeoJSON | null>(null)
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null)
+
+  useImperativeHandle(ref, () => ({
+    focusField(id) {
+      const map = mapRef.current
+      const field = fieldsLayerRef.current?.getLayers().find(
+        (layer) => layer instanceof Polygon && layer.feature?.id === id,
+      )
+      if (!map || !(field instanceof Polygon)) return
+
+      const fieldBounds = field.getBounds()
+      if (!map.getBounds().intersects(fieldBounds)) {
+        map.fitBounds(fieldBounds, {
+          padding: [40, 40],
+          maxZoom: Math.max(map.getZoom(), 16),
+          animate: false,
+        })
+      }
+    },
+  }), [])
 
   useEffect(() => {
     const element = container.current
@@ -55,6 +72,7 @@ export function MapView({
       attributionControl: false,
       zoomControl: false,
       zoomSnap: 0.25,
+      trackResize: false,
     })
     mapRef.current = map
 
@@ -64,8 +82,10 @@ export function MapView({
     }).addTo(map)
     control.scale({ imperial: false }).addTo(map)
 
-    const observer = new ResizeObserver(() => {
-      map.invalidateSize({ debounceMoveend: true })
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+        map.invalidateSize({ debounceMoveend: true })
+      }
     })
     observer.observe(element)
 
@@ -93,8 +113,9 @@ export function MapView({
     raster.addTo(map)
 
     return () => {
-      raster.off()
+      // Leaflet detaches map listeners in the layer's remove event.
       raster.remove()
+      raster.off('load error')
     }
   }, [bounds, imageUrl])
 
@@ -103,7 +124,6 @@ export function MapView({
     if (!map) return
 
     const layer = geoJSON(fields, {
-      style: fieldStyle,
       onEachFeature: (feature, field) => {
         const id = feature.id
         if (typeof id !== 'string') return
@@ -114,7 +134,7 @@ export function MapView({
         field.bindTooltip(label)
         field.on('click', () => onFieldSelect(id))
       },
-    }).addTo(map)
+    })
     fieldsLayerRef.current = layer
 
     return () => {
@@ -124,10 +144,28 @@ export function MapView({
   }, [fields, onFieldSelect])
 
   useEffect(() => {
-    fieldsLayerRef.current?.setStyle((feature) =>
-      feature?.id === selectedFieldId ? selectedStyle : fieldStyle,
-    )
-  }, [fields, onFieldSelect, selectedFieldId])
+    const map = mapRef.current
+    const layer = fieldsLayerRef.current
+    if (!map || !layer) return
+
+    if (showContours) layer.addTo(map)
+    else layer.remove()
+  }, [fields, onFieldSelect, showContours])
+
+  useEffect(() => {
+    const layer = fieldsLayerRef.current
+    if (!layer) return
+
+    layer.setStyle((feature) => {
+      const id = feature?.id
+      return getFieldStyle(typeof id === 'string' ? results[id] : undefined, id === selectedFieldId)
+    })
+    if (showContours && selectedFieldId) {
+      layer.eachLayer((field) => {
+        if (field instanceof Polygon && field.feature?.id === selectedFieldId) field.bringToFront()
+      })
+    }
+  }, [fields, onFieldSelect, results, selectedFieldId, showContours])
 
   return (
     <>
@@ -151,7 +189,7 @@ export function MapView({
       </div>
       {failedImageUrl === imageUrl && (
         <p className="map-error" role="alert">
-          Снимок не загрузился. Контуры полей доступны на карте.
+          Снимок за эту дату недоступен.
         </p>
       )}
     </>
